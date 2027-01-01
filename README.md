@@ -10,7 +10,7 @@ The app has no internet permission. Progress and PDF copies stay on the phone, a
 
 ## Install
 
-On the phone, open [the latest release](https://github.com/simha-sage/gate-progress-tracker/releases/latest), download `gate-tracker.apk` and open it. Android asks you to allow installs from your browser. Needs Android 10 or later.
+On the phone, open [the latest release](https://github.com/simha-sage/gate-progress-tracker/releases/latest), download `gate-tracker.apk` and open it. Android asks you to allow installs from your browser. Needs Android 13 or later.
 
 ## Change the app
 
