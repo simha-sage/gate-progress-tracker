@@ -12,7 +12,10 @@ import android.os.Bundle;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
 import androidx.core.content.FileProvider;
@@ -21,6 +24,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -46,6 +50,20 @@ public class MainActivity extends Activity {
         web.getSettings().setJavaScriptEnabled(true); // only ever loads our own files
         web.getSettings().setTextZoom(Math.round(100 * getResources().getConfiguration().fontScale));
         web.addJavascriptInterface(new Bridge(), "Native");
+        // Question images come from the PDF books on the phone. Nothing is ever fetched.
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                Uri url = request.getUrl();
+                if (!"book.invalid".equals(url.getHost()) || url.getPath() == null) return null;
+                try {
+                    return new WebResourceResponse("image/png", null, 200, "OK",
+                            Map.of("Access-Control-Allow-Origin", "*"), store.books.draw(url.getPath()));
+                } catch (IOException | RuntimeException e) {
+                    return new WebResourceResponse("text/plain", null, 404, "Not found", null, null);
+                }
+            }
+        });
         root = new FrameLayout(this);
         root.addView(web);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -110,14 +128,15 @@ public class MainActivity extends Activity {
         js("window.onImporting && onImporting()");
         COPIER.execute(() -> {
             int failed = 0;
+            int books = 0;
             for (Uri uri : uris) {
                 try {
-                    store.importPdf(uri);
+                    if (store.importPdf(uri)) books++;
                 } catch (IOException e) {
                     failed++;
                 }
             }
-            String done = "window.onImported && onImported(" + failed + ")";
+            String done = "window.onImported && onImported(" + failed + "," + books + ")";
             runOnUiThread(() -> js(done));
         });
     }
@@ -169,6 +188,25 @@ public class MainActivity extends Activity {
                     js("toast('This phone has no file picker.')");
                 }
             });
+        }
+
+        /** The question books on the phone, such as "13". */
+        @JavascriptInterface
+        public String books() {
+            return store.books.present();
+        }
+
+        /** Hands a link to the browser. Only the two sites the app refers to. */
+        @JavascriptInterface
+        public String openUrl(String url) {
+            if (!url.startsWith("https://gateoverflow.in/")
+                    && !url.startsWith("https://github.com/GATEOverflow/GO-PDFs/")) return "Unknown link.";
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                return "";
+            } catch (ActivityNotFoundException e) {
+                return "No browser found.";
+            }
         }
 
         /** Returns a message for the user, or "" if the PDF opened. */

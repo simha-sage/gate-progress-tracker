@@ -1,19 +1,20 @@
 'use strict';
-/* global SUBJECTS, TOPICS, Plan, Native */
+/* global SUBJECTS, TOPICS, Plan, Quiz, Native */
 const OTHER = { id: 'other', name: 'Other: mocks, previous papers, notes' };
 const SIZES = { 1: 'Small', 2: 'Medium', 3: 'Large' };
 const MODES = { auto: 'Same as phone', light: 'Light', dark: 'Dark', black: 'Black' };
 const COLOURS = [['Green', 165], ['Teal', 200], ['Blue', 250], ['Purple', 300], ['Pink', 350], ['Red', 25], ['Orange', 55], ['Gold', 90], ['Grey', null]];
 const EXAMS = { CS: '6 or 7 February', DA: '14 February' };
+const BOOK = 'https://github.com/GATEOverflow/GO-PDFs/releases/download/gatecse-2027/filter1_volume';
 const byId = new Map(TOPICS.map(t => [t.id, t]));
 const $ = id => document.getElementById(id);
 
-const ui = { tab: 'today', paper: 'All', open: new Set() };
+const ui = { tab: 'today', paper: 'All', open: new Set(), quiz: null };
 let state = loadState();
 let addTo = { subject: 'other', topic: '' };
 
 function loadState() {
-  const fresh = { v: 1, targets: { CS: '2027-01-30', DA: '2027-02-07' }, marks: {}, sizes: {}, pdfs: {}, theme: { mode: 'auto', hue: 165 } };
+  const fresh = { v: 1, targets: { CS: '2027-01-30', DA: '2027-02-07' }, marks: {}, sizes: {}, pdfs: {}, theme: { mode: 'auto', hue: 165 }, seen: {}, zoom: 1.7 };
   const text = Native.load();
   if (!text) return fresh;
   try { return Object.assign(fresh, JSON.parse(text)); }
@@ -111,6 +112,105 @@ function addButton(subject, topic) {
   return h('button', { className: 'main', onclick: () => { addTo = { subject, topic }; closeSheet(); Native.pickPdfs(); } }, 'Add PDFs');
 }
 
+// ---- Questions ----
+const inTopic = id => Quiz.byTopic.get(id) || [];
+const haveBook = vol => Native.books().includes(String(vol));
+function scoreText(questions) {
+  const s = Quiz.score(questions, state.seen);
+  return s.tried ? `${s.tried} of ${s.total} tried, ${s.right} right` : count(s.total, 'question');
+}
+function loadLayout(vol, then) {
+  if (Quiz.LAYOUTS[vol]) return then();
+  document.head.append(h('script', { src: `q${vol}.js`, onload: then }));
+}
+function startQuiz(topic, name, filter = 'all') {
+  const all = inTopic(topic), questions = all.filter(q => Quiz.FILTERS[filter][1](q, state.seen));
+  closeSheet();
+  // Carry on at the first question not tried yet.
+  const next = questions.findIndex(q => !(q.id in state.seen));
+  ui.tab = 'questions';
+  ui.quiz = { topic, name, filter, questions, i: Math.max(next, 0), given: '', shown: false };
+  if (!all.every(q => haveBook(q.vol))) { ui.quiz = null; go('questions'); return toast('Add the question books first.'); }
+  loadLayout(all[0].vol, () => go('questions'));
+}
+function bookCard() {
+  const missing = [1, 2, 3].filter(v => !haveBook(v));
+  if (!missing.length) return null;
+  return h('div', { className: 'card' },
+    h('strong', {}, missing.length === 3 ? 'Set up once' : `Still needed: volume ${missing.join(' and ')}`),
+    h('p', {}, '1. Download the free GATE Overflow books. Your browser opens, and this step needs internet.'),
+    h('div', { className: 'row' }, missing.map(v => h('button', { onclick: () => openUrl(`${BOOK}${v}.pdf`) }, 'Volume ' + v))),
+    h('p', { style: 'margin-top:12px' }, '2. Add the downloaded files here. After that, questions work offline.'),
+    h('button', { className: 'main', onclick: () => { addTo = { subject: 'other', topic: '' }; Native.pickPdfs(); } }, 'Add the books'));
+}
+function openUrl(url) { const err = Native.openUrl(url); if (err) toast(err); }
+
+function questionsTab() {
+  if (ui.quiz) return quizView(ui.quiz);
+  return [
+    h('h1', {}, 'Questions'),
+    h('p', { className: 'dim' }, `Previous questions by topic, newest first: ${scoreText(Quiz.list)}.`),
+    bookCard(),
+    SUBJECTS.map(s => {
+      const rows = [...s.topics, { id: s.id, name: 'Other questions' }].filter(t => inTopic(t.id).length);
+      if (!rows.length) return h('div', { className: 'card dim' }, s.name + ': the books have no section for this subject.');
+      const all = rows.flatMap(t => inTopic(t.id)), sc = Quiz.score(all, state.seen);
+      return details('q:' + s.id, [h('div', { className: 'between' }, h('strong', {}, s.name), h('span', { className: 'dim' }, `${sc.tried}/${sc.total}`)), bar(100 * sc.tried / sc.total)],
+        rows.map(t => h('div', { className: 'item' }, h('button', { className: 'text', onclick: () => startQuiz(t.id, t.name) },
+          h('span', { className: 'name' }, t.name), h('small', {}, scoreText(inTopic(t.id)))))));
+    }),
+    h('p', { className: 'dim', style: 'margin-top:16px' }, 'Questions and answers are from the GATE Overflow books. The app reads them from your own copy.'),
+  ];
+}
+function quizView(z) {
+  const top = [
+    h('div', { className: 'row' }, h('button', { onclick: () => { ui.quiz = null; render(); } }, 'Back'),
+      h('label', { style: 'margin:0;flex:2' }, h('select', { 'aria-label': 'Which questions', style: 'margin:0', onchange: e => startQuiz(z.topic, z.name, e.target.value) },
+        Object.entries(Quiz.FILTERS).map(([k, [label, test]]) =>
+          h('option', { value: k, selected: k === z.filter }, `${label} (${inTopic(z.topic).filter(q => test(q, state.seen)).length})`))))),
+    h('h2', {}, z.name)];
+  const q = z.questions[z.i];
+  if (!q) return [...top, h('p', { className: 'dim' }, 'No questions here. Choose another list above.')];
+  const before = state.seen[q.id];
+  const room = $('main').clientWidth - 56;
+  const move = n => { Object.assign(z, { i: z.i + n, given: '', shown: false, original: false }); render(); $('main').scrollTop = 0; };
+  const settle = right => { state.seen[q.id] = right ? 1 : 0; z.shown = true; z.right = right; save(); render(); };
+  const zoom = by => { state.zoom = Math.min(3, Math.max(1.1, state.zoom + by)); save(); render(); };
+  const options = q.type === 't' ? ['True', 'False'] : [...q.options];
+  const choose = o => {
+    if (q.type !== 's') z.given = o;
+    else {
+      const set = new Set(z.given ? z.given.split(';') : []);
+      set[set.has(o) ? 'delete' : 'add'](o);
+      z.given = [...set].sort().join(';');
+    }
+    render();
+  };
+  return [...top,
+    h('div', { className: 'between' },
+      h('p', { className: 'dim' }, `${z.i + 1} of ${z.questions.length} · ${q.title}` + (before === undefined || z.shown ? '' : before ? ' · right last time' : ' · wrong last time')),
+      h('div', { className: 'row' }, h('button', { 'aria-label': 'Smaller text', onclick: () => zoom(-0.2) }, 'A−'), h('button', { 'aria-label': 'Larger text', onclick: () => zoom(0.2) }, 'A+'))),
+    Quiz.draw(q, state.zoom, room, z.original),
+    h('button', { className: 'link', onclick: () => { z.original = !z.original; render(); } }, z.original ? 'Show fitted to screen' : 'Looks odd? Show the original'),
+    q.type === 'r' ? null : q.type === 'n'
+      ? h('label', {}, 'Your answer', h('input', { type: 'text', id: 'number', value: z.given, disabled: z.shown, autocomplete: 'off', oninput: e => { z.given = e.target.value; $('check').disabled = !z.given.trim(); } }))
+      : [q.type === 's' ? h('p', { className: 'dim', style: 'margin-top:12px' }, 'One or more can be correct.') : null,
+        h('div', { className: 'opts' }, options.map(o => { const on = z.given.split(';').includes(o);
+          return h('button', { className: on ? 'on' : '', 'aria-pressed': String(on), disabled: z.shown, onclick: () => choose(o) }, o); }))],
+    q.type !== 'r' && !z.shown ? h('button', { className: 'main', id: 'check', style: 'width:100%;margin-top:12px', disabled: !z.given.trim(), onclick: () => {
+      if (q.type === 'n' && Number.isNaN(Number(z.given.trim().replace(',', '.')))) return toast('Type the answer as a number, such as 2.5');
+      settle(Quiz.isRight(q, z.given));
+    } }, 'Check answer') : null,
+    q.type !== 'r' && z.shown ? h('p', { className: 'result', id: 'result' }, (z.right ? 'Right. ' : 'Not right. ') + 'Answer: ' + Quiz.answerText(q)) : null,
+    q.type === 'r' ? [h('p', { className: 'dim', style: 'margin-top:12px' }, 'The book gives no single answer for this one. Check the solution online, then mark yourself.'),
+      h('div', { className: 'opts' }, h('button', { className: before === 1 ? 'on' : '', onclick: () => settle(true) }, 'I was right'), h('button', { className: before === 0 ? 'on' : '', onclick: () => settle(false) }, 'I was wrong'))] : null,
+    z.shown || q.type === 'r' ? h('button', { className: 'link', onclick: () => openUrl('https://gateoverflow.in/' + q.id) }, 'Open the solution online (needs internet)') : null,
+    h('div', { className: 'row', style: 'margin-top:12px' },
+      h('button', { disabled: z.i === 0, onclick: () => move(-1) }, 'Previous'),
+      h('button', { className: z.shown ? 'main' : '', disabled: z.i === z.questions.length - 1, onclick: () => move(1) }, 'Next')),
+  ];
+}
+
 // ---- Tabs ----
 function todayTab() {
   const today = Plan.localToday();
@@ -172,11 +272,11 @@ function pdfsTab() {
 }
 function render() {
   const main = $('main'), top = main.scrollTop;
-  main.replaceChildren(...{ today: todayTab, syllabus: syllabusTab, pdfs: pdfsTab }[ui.tab]().flat(Infinity).filter(Boolean));
+  main.replaceChildren(...{ today: todayTab, syllabus: syllabusTab, questions: questionsTab, pdfs: pdfsTab }[ui.tab]().flat(Infinity).filter(Boolean));
   main.scrollTop = top;
   for (const b of $('nav').children) b.setAttribute('aria-current', b.dataset.tab === ui.tab ? 'page' : 'false');
 }
-function go(tab) { ui.tab = tab; render(); $('main').scrollTop = 0; }
+function go(tab) { if (tab !== 'questions') ui.quiz = null; ui.tab = tab; render(); $('main').scrollTop = 0; }
 
 // ---- Sheets ----
 function sheet(...kids) { $('panel').replaceChildren(...kids.flat(Infinity).filter(Boolean)); $('sheet').hidden = false; $('panel').scrollTop = 0; $('panel').focus(); }
@@ -194,6 +294,7 @@ function topicSheet(t) {
       h('button', { className: Plan.sizeOf(t, state) === n ? 'on' : '', 'aria-pressed': String(Plan.sizeOf(t, state) === n), onclick: () => { state.sizes[t.id] = n; save(); render(); topicSheet(t); } }, SIZES[n]))),
     h('h3', {}, 'PDFs'), pdfs.length ? h('div', { className: 'card' }, pdfs.map(pdfRow)) : h('p', { className: 'dim' }, 'None yet.'),
     addButton(t.subject, t.id),
+    inTopic(t.id).length ? h('button', { onclick: () => startQuiz(t.id, t.name) }, `Previous questions: ${scoreText(inTopic(t.id))}`) : null,
     h('button', { onclick: closeSheet }, 'Close'));
 }
 function pdfSheet(ids) {
@@ -236,21 +337,24 @@ function syncPdfs() {
   if (added.length || gone) save();
   return added;
 }
-window.onImported = failed => {
+window.onImported = (failed, books) => {
   const added = syncPdfs();
   render();
+  if (books) toast(haveBook(1) && haveBook(2) && haveBook(3) ? 'All three books added. Pick a topic to start.' : count(books, 'book') + ' added');
+  else if (ui.tab === 'questions' && added.length) toast('These are not the 2027 edition’s volumes, so they went to your PDFs.');
   if (added.length) { ui.tab = 'pdfs'; ui.open.add('p:' + addTo.subject); render(); pdfSheet(added); }
   if (failed) toast(count(failed, 'file') + ' could not be added: not a PDF, unreadable, or storage is full.');
 };
 window.onImporting = () => toast('Copying…');
-window.onShown = render; // the date may have changed while the app was in the background
+window.onShown = () => { if (!ui.quiz) render(); }; // the date may have changed while the app was in the background
 window.onBack = () => {
   if (!$('sheet').hidden) { closeSheet(); return true; }
+  if (ui.quiz) { ui.quiz = null; render(); return true; }
   if (ui.tab !== 'today') { go('today'); return true; }
   return false;
 };
 
-$('nav').addEventListener('click', e => { if (e.target.dataset.tab) go(e.target.dataset.tab); });
+$('nav').addEventListener('click', e => { if (e.target.dataset.tab) { ui.quiz = null; go(e.target.dataset.tab); } });
 $('shade').addEventListener('click', closeSheet);
 applyTheme();
 syncPdfs();

@@ -57,7 +57,7 @@ details > summary strong::before { content: '▸ '; color: var(--dim); }
 details[open] > summary strong::before { content: '▾ '; }
 details > summary .bar { margin: 6px 0 0; }
 nav { display: flex; border-top: 1px solid var(--line); background: var(--card); }
-nav button { flex: 1; min-height: 56px; border: 0; border-radius: 0; background: none; color: var(--dim); }
+nav button { flex: 1; min-height: 56px; padding: 8px 4px; font-size: 15px; border: 0; border-radius: 0; background: none; color: var(--dim); }
 nav button[aria-current=page] { color: var(--accent); font-weight: 700; box-shadow: inset 0 3px 0 var(--accent); }
 #sheet { position: fixed; inset: 0; display: flex; align-items: flex-end; }
 #shade { position: absolute; inset: 0; background: #0008; }
@@ -74,3 +74,14 @@ nav button[aria-current=page] { color: var(--accent); font-weight: 700; box-shad
 input[type=range] { width: 100%; height: 48px; margin: 0; appearance: none; background: none; }
 input[type=range]::-webkit-slider-runnable-track { height: 16px; border-radius: 8px; background: linear-gradient(to right in oklch longer hue, oklch(65% .13 0), oklch(65% .13 360)); }
 input[type=range]::-webkit-slider-thumb { appearance: none; width: 32px; height: 32px; margin-top: -8px; border-radius: 50%; background: var(--accent); border: 3px solid var(--card); box-shadow: 0 0 0 1px var(--dim); }
+/* Questions are drawn from the PDF as dark ink on white, so dark themes invert them. */
+.paper { background: #fff; padding: 12px 10px; margin-top: 10px; border-radius: 12px; border: 1px solid var(--line); line-height: 0; }
+:root:not([data-mode=light]) .paper { filter: invert(.9) hue-rotate(180deg); border-color: #ccc; }
+.paper .para { margin-bottom: 5px; }
+.paper i { display: inline-block; background-repeat: no-repeat; }
+.paper .whole { overflow-x: auto; margin: 6px 0; }
+.opts { display: flex; gap: 8px; margin-top: 12px; }
+.opts button { flex: 1; font-weight: 600; }
+.result { font-weight: 600; margin-top: 12px; }
+button.link { border: 0; background: none; color: var(--accent); padding: 8px 0; text-align: left; }
+.paper .hint { line-height: 1.4; font-size: 13px; color: #555; margin-bottom: 8px; }

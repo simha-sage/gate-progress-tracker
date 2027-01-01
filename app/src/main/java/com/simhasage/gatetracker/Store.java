@@ -18,6 +18,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.UUID;
 
 /** Everything the app keeps: one progress file, and one folder per PDF (pdfs/id/name.pdf). */
@@ -26,12 +29,14 @@ final class Store {
     private final File stateFile;
     private final File pdfs;
     private final File incoming;
+    final Books books;
 
     Store(Context context) {
         resolver = context.getContentResolver();
         stateFile = new File(context.getFilesDir(), "state.json");
         pdfs = new File(context.getFilesDir(), "pdfs");
         incoming = new File(context.getFilesDir(), "incoming");
+        books = new Books(context.getFilesDir());
         pdfs.mkdirs();
         incoming.mkdirs();
     }
@@ -63,13 +68,14 @@ final class Store {
         stateFile.renameTo(new File(stateFile.getParentFile(), "state-broken-" + System.currentTimeMillis() + ".json"));
     }
 
-    /** Copies a PDF in. It becomes visible only once the copy is complete. */
-    void importPdf(Uri uri) throws IOException {
+    /** Copies a PDF in. It becomes visible only once the copy is complete. Returns true for a question book. */
+    boolean importPdf(Uri uri) throws IOException {
         String id = UUID.randomUUID().toString();
         File dir = new File(incoming, id);
         if (!dir.mkdirs()) throw new IOException("No space");
         try {
             File file = new File(dir, safeName(displayName(uri)));
+            String volume;
             try (InputStream raw = resolver.openInputStream(uri)) {
                 if (raw == null) throw new IOException("Cannot open");
                 BufferedInputStream in = new BufferedInputStream(raw, 65536);
@@ -77,13 +83,24 @@ final class Store {
                 byte[] head = in.readNBytes(1024);
                 if (!new String(head, StandardCharsets.ISO_8859_1).contains("%PDF-")) throw new IOException("Not a PDF");
                 in.reset();
+                MessageDigest sha = MessageDigest.getInstance("SHA-256");
                 try (OutputStream out = new FileOutputStream(file)) {
                     byte[] buffer = new byte[65536];
-                    for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+                    for (int n; (n = in.read(buffer)) > 0; ) {
+                        out.write(buffer, 0, n);
+                        sha.update(buffer, 0, n);
+                    }
                 }
+                volume = Books.volume(HexFormat.of().formatHex(sha.digest()));
+            }
+            if (volume != null) {
+                if (!file.renameTo(books.file(volume))) throw new IOException("Cannot keep book");
+                deleteDir(dir);
+                return true;
             }
             if (!dir.renameTo(new File(pdfs, id))) throw new IOException("Cannot keep file");
-        } catch (IOException | RuntimeException e) {
+            return false;
+        } catch (IOException | RuntimeException | NoSuchAlgorithmException e) {
             deleteDir(dir);
             throw new IOException(e);
         }

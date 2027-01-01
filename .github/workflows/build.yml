@@ -15,7 +15,7 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
       - name: Planner tests
-        run: node --test test/plan.test.js
+        run: node --test test/*.test.js
       - name: Build APK
         run: ./gradlew --no-daemon :app:lintRelease :app:assembleRelease
       - name: Check the APK
@@ -45,6 +45,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Get a real question book for the test
+        run: curl -fsSL --retry 3 -o v3.pdf https://github.com/GATEOverflow/GO-PDFs/releases/download/gatecse-2027/filter1_volume3.pdf
       - name: Test on Android 15
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -52,7 +54,9 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest
+          script: |
+            adb push v3.pdf /data/local/tmp/v3.pdf
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest
       - uses: actions/upload-artifact@v4
         if: always()
         with:
