@@ -37,10 +37,13 @@ public class AppTest {
         for (int i = 0; i < old.length(); i++) store.deletePdf(old.getJSONObject(i).getString("id"));
     }
 
+    /** A content:// link with a display name, like the ones the file picker returns. */
     private Uri file(String name, String content) throws IOException {
-        File file = new File(context.getCacheDir(), name);
+        File dir = new File(context.getFilesDir(), "pdfs/test-source");
+        dir.mkdirs();
+        File file = new File(dir, name);
         Files.write(file.toPath(), content.getBytes());
-        return Uri.fromFile(file);
+        return FileProvider.getUriForFile(context, context.getPackageName() + ".files", file);
     }
 
     private static String js(ActivityScenario<MainActivity> app, String code) throws Exception {
