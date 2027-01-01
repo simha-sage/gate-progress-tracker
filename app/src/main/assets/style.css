@@ -1,13 +1,22 @@
+/* --hue and --tint (0 = grey) come from the Theme screen. Lightness is fixed for
+   each mode, so text stays readable whatever colour is chosen. */
 :root {
-  --bg: #f4f6f5; --card: #fff; --ink: #17211d; --dim: #5a6862; --line: #dbe2de;
-  --accent: #0d6b52; --on-accent: #fff; --cs: #1f5a9e; --da: #8a4a12; --bad: #a92f22;
+  --hue: 165; --tint: 1; color-scheme: light;
+  --bg: oklch(97% calc(.008 * var(--tint)) var(--hue)); --card: #fff;
+  --ink: oklch(23% calc(.015 * var(--tint)) var(--hue)); --dim: oklch(48% calc(.02 * var(--tint)) var(--hue));
+  --line: oklch(89% calc(.012 * var(--tint)) var(--hue));
+  --accent: oklch(46% calc(.11 * var(--tint)) var(--hue)); --on-accent: #fff;
+  --cs: #1f5a9e; --da: #8a4a12; --bad: #a92f22;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #101613; --card: #1a221e; --ink: #e6ece9; --dim: #9cada5; --line: #2d3833;
-    --accent: #62c9a6; --on-accent: #06231a; --cs: #8dbcf0; --da: #e8ae7c; --bad: #f09488;
-  }
+:root[data-mode=dark], :root[data-mode=black] {
+  color-scheme: dark;
+  --bg: oklch(19% calc(.014 * var(--tint)) var(--hue)); --card: oklch(24% calc(.016 * var(--tint)) var(--hue));
+  --ink: oklch(93% calc(.008 * var(--tint)) var(--hue)); --dim: oklch(74% calc(.02 * var(--tint)) var(--hue));
+  --line: oklch(34% calc(.018 * var(--tint)) var(--hue));
+  --accent: oklch(78% calc(.11 * var(--tint)) var(--hue)); --on-accent: oklch(20% calc(.03 * var(--tint)) var(--hue));
+  --cs: #8dbcf0; --da: #e8ae7c; --bad: #f09488;
 }
+:root[data-mode=black] { --bg: #000; --card: oklch(17% calc(.012 * var(--tint)) var(--hue)); }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
@@ -57,3 +66,11 @@ nav button[aria-current=page] { color: var(--accent); font-weight: 700; box-shad
 #panel > button { width: 100%; margin-top: 12px; }
 #toast { position: fixed; left: 16px; right: 16px; top: 12px; padding: 12px 14px; border-radius: 10px; background: var(--ink); color: var(--bg); visibility: hidden; opacity: 0; }
 #toast.show { visibility: visible; opacity: 1; }
+.modes { flex-wrap: wrap; }
+.modes > button { flex: 1 1 40%; }
+.swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.swatches button { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
+.swatches i { width: 22px; height: 22px; border-radius: 50%; flex: none; background: oklch(60% calc(.13 * var(--t)) var(--h)); }
+input[type=range] { width: 100%; height: 48px; margin: 0; appearance: none; background: none; }
+input[type=range]::-webkit-slider-runnable-track { height: 16px; border-radius: 8px; background: linear-gradient(to right in oklch longer hue, oklch(65% .13 0), oklch(65% .13 360)); }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 32px; height: 32px; margin-top: -8px; border-radius: 50%; background: var(--accent); border: 3px solid var(--card); box-shadow: 0 0 0 1px var(--dim); }

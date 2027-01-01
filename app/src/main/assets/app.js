@@ -2,6 +2,8 @@
 /* global SUBJECTS, TOPICS, Plan, Native */
 const OTHER = { id: 'other', name: 'Other: mocks, previous papers, notes' };
 const SIZES = { 1: 'Small', 2: 'Medium', 3: 'Large' };
+const MODES = { auto: 'Same as phone', light: 'Light', dark: 'Dark', black: 'Black' };
+const COLOURS = [['Green', 165], ['Teal', 200], ['Blue', 250], ['Purple', 300], ['Pink', 350], ['Red', 25], ['Orange', 55], ['Gold', 90], ['Grey', null]];
 const EXAMS = { CS: '6 or 7 February', DA: '14 February' };
 const byId = new Map(TOPICS.map(t => [t.id, t]));
 const $ = id => document.getElementById(id);
@@ -11,7 +13,7 @@ let state = loadState();
 let addTo = { subject: 'other', topic: '' };
 
 function loadState() {
-  const fresh = { v: 1, targets: { CS: '2027-01-30', DA: '2027-02-07' }, marks: {}, sizes: {}, pdfs: {} };
+  const fresh = { v: 1, targets: { CS: '2027-01-30', DA: '2027-02-07' }, marks: {}, sizes: {}, pdfs: {}, theme: { mode: 'auto', hue: 165 } };
   const text = Native.load();
   if (!text) return fresh;
   try { return Object.assign(fresh, JSON.parse(text)); }
@@ -53,6 +55,38 @@ function setTarget(paper, value) {
   state.targets[paper] = value; save(); render();
 }
 
+// ---- Theme ----
+const phoneDark = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const { mode, hue } = state.theme, root = document.documentElement;
+  root.dataset.mode = mode === 'auto' ? (phoneDark.matches ? 'dark' : 'light') : mode;
+  root.style.setProperty('--hue', hue ?? 0);
+  root.style.setProperty('--tint', hue === null ? 0 : 1);
+  // Android colours the strips behind the clock and the navigation bar to match.
+  const ctx = document.createElement('canvas').getContext('2d');
+  ctx.fillStyle = getComputedStyle(document.body).backgroundColor;
+  ctx.fillRect(0, 0, 1, 1);
+  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+  Native.setBars('#' + [r, g, b].map(n => n.toString(16).padStart(2, '0')).join(''), root.dataset.mode !== 'light');
+}
+function themeSheet() {
+  const { mode, hue } = state.theme;
+  const set = change => { Object.assign(state.theme, change); applyTheme(); save(); themeSheet(); };
+  sheet(h('h2', {}, 'Theme'), h('h3', {}, 'Background'),
+    h('div', { className: 'row modes' }, Object.entries(MODES).map(([v, label]) =>
+      h('button', { className: mode === v ? 'on' : '', 'aria-pressed': String(mode === v), onclick: () => set({ mode: v }) }, label))),
+    h('h3', {}, 'Colour'),
+    h('div', { className: 'swatches' }, COLOURS.map(([label, v]) =>
+      h('button', { className: hue === v ? 'on' : '', 'aria-pressed': String(hue === v), onclick: () => set({ hue: v }) },
+        h('i', { style: `--h:${v ?? 0};--t:${v === null ? 0 : 1}` }), label))),
+    h('label', {}, 'Or slide to your own colour',
+      h('input', { type: 'range', id: 'hue', min: '0', max: '359', value: String(hue ?? 0),
+        oninput: e => { state.theme.hue = Number(e.target.value); applyTheme(); },
+        onchange: e => set({ hue: Number(e.target.value) }) })),
+    h('button', { onclick: closeSheet }, 'Close'));
+}
+phoneDark.addEventListener('change', applyTheme);
+
 // ---- Shared pieces ----
 function topicRow(t, showSubject) {
   const s = Plan.statusOf(t, state);
@@ -85,7 +119,8 @@ function todayTab() {
   const later = plan.days.filter(d => d.date > today);
   const left = now ? now.topics.filter(t => Plan.statusOf(t, state) === 'todo').length : 0;
   return [
-    h('h1', {}, 'Today'), h('p', { className: 'dim' }, fmt(today)),
+    h('div', { className: 'between' }, h('div', {}, h('h1', {}, 'Today'), h('p', { className: 'dim' }, fmt(today))),
+      h('button', { onclick: themeSheet }, 'Theme')),
     plan.late.length ? h('div', { className: 'card warn' }, 'A target date has passed with topics left, so they are all listed today. Choose a later date, or skip some topics.') : null,
     h('h2', {}, left ? `To do today: ${left}` : 'Today is done'),
     now ? h('div', { className: 'card', id: 'today-list' }, now.topics.map(t => topicRow(t, true)))
@@ -217,5 +252,6 @@ window.onBack = () => {
 
 $('nav').addEventListener('click', e => { if (e.target.dataset.tab) go(e.target.dataset.tab); });
 $('shade').addEventListener('click', closeSheet);
+applyTheme();
 syncPdfs();
 render();

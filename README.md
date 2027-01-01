@@ -5,6 +5,7 @@ An offline Android app for GATE 2027, CS and DA papers.
 - **Today:** what to study, worked out from the topics left and your target dates. Change a date and the plan changes with it. A missed day is spread over the days left.
 - **Syllabus:** tick, skip or resize each topic. Topics in both papers are ticked once.
 - **PDFs:** keep PDFs by subject and topic, and open them in your phone's PDF viewer.
+- **Theme:** light, dark or black background, and any colour.
 
 The app has no internet permission. Progress and PDF copies stay on the phone, and **uninstalling the app deletes them**, so keep your original PDFs. Updates keep everything.
 

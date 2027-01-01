@@ -101,6 +101,29 @@ public class AppTest {
     }
 
     @Test
+    public void themeChangesSystemBarsAndSurvivesRestart() throws Exception {
+        // Progress saved by version 1.0, which had no theme.
+        store.save("{\"v\":1,\"marks\":{\"ds.c\":{\"s\":\"done\",\"d\":\"2027-01-01\"}}}");
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            waitFor(app, READY);
+            assertEquals("\"done\"", js(app, "state.marks['ds.c'].s"));
+            js(app, "themeSheet(); [...document.querySelectorAll('#panel button')].find(b => b.textContent === 'Black').click()");
+            waitFor(app, "document.documentElement.dataset.mode === 'black'");
+        }
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            waitFor(app, READY);
+            assertEquals("\"rgb(0, 0, 0)\"", js(app, "getComputedStyle(document.body).backgroundColor"));
+            app.onActivity(a -> {
+                android.view.View root = (android.view.View) a.web.getParent();
+                assertEquals(android.graphics.Color.BLACK,
+                        ((android.graphics.drawable.ColorDrawable) root.getBackground()).getColor());
+                assertEquals(0, a.getWindow().getInsetsController().getSystemBarsAppearance()
+                        & android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
+            });
+        }
+    }
+
+    @Test
     public void nonPdfIsRefusedAndLeavesNothing() throws Exception {
         Uri uri = file("fake.pdf", "hello");
         assertThrows(IOException.class, () -> store.importPdf(uri));

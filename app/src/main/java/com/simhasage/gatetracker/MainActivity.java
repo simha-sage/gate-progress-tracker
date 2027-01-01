@@ -4,10 +4,13 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
@@ -28,6 +31,7 @@ public class MainActivity extends Activity {
     private static boolean cleaned;
 
     private Store store;
+    private FrameLayout root;
     WebView web;
 
     @Override
@@ -39,11 +43,10 @@ public class MainActivity extends Activity {
             COPIER.execute(store::clearIncoming);
         }
         web = new WebView(this);
-        web.setBackgroundColor(getColor(R.color.bg));
         web.getSettings().setJavaScriptEnabled(true); // only ever loads our own files
         web.getSettings().setTextZoom(Math.round(100 * getResources().getConfiguration().fontScale));
         web.addJavascriptInterface(new Bridge(), "Native");
-        FrameLayout root = new FrameLayout(this);
+        root = new FrameLayout(this);
         root.addView(web);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             Insets i = insets.getInsets(WindowInsets.Type.systemBars()
@@ -52,6 +55,13 @@ public class MainActivity extends Activity {
             return WindowInsets.CONSUMED;
         });
         setContentView(root);
+        // Last theme, so that the app does not flash another colour while it loads.
+        SharedPreferences theme = getPreferences(MODE_PRIVATE);
+        if (theme.contains("bg")) {
+            showBars(theme.getInt("bg", 0), theme.getBoolean("dark", false));
+        } else {
+            web.setBackgroundColor(getColor(R.color.bg));
+        }
         web.loadUrl("file:///android_asset/index.html");
     }
 
@@ -73,6 +83,14 @@ public class MainActivity extends Activity {
         web.evaluateJavascript("onBack()", handled -> {
             if (!"true".equals(handled)) moveTaskToBack(true);
         });
+    }
+
+    private void showBars(int colour, boolean dark) {
+        root.setBackgroundColor(colour);
+        web.setBackgroundColor(colour);
+        int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        getWindow().getInsetsController().setSystemBarsAppearance(dark ? 0 : light, light);
     }
 
     private void js(String code) {
@@ -128,6 +146,15 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean deletePdf(String id) {
             return store.deletePdf(id);
+        }
+
+        @JavascriptInterface
+        public void setBars(String colour, boolean dark) {
+            int parsed = Color.parseColor(colour);
+            getPreferences(MODE_PRIVATE).edit().putInt("bg", parsed).putBoolean("dark", dark).apply();
+            runOnUiThread(() -> {
+                if (web != null) showBars(parsed, dark);
+            });
         }
 
         @JavascriptInterface
