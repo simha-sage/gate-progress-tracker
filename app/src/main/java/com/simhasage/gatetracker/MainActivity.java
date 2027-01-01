@@ -1,0 +1,162 @@
+package com.simhasage.gatetracker;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.Intent;
+import android.graphics.Insets;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.WindowInsets;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import android.widget.FrameLayout;
+
+import androidx.core.content.FileProvider;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Shows the screens in assets/ and gives them storage, the file picker and the PDF viewer. */
+public class MainActivity extends Activity {
+    private static final int PICK = 1;
+    private static final ExecutorService COPIER = Executors.newSingleThreadExecutor();
+    private static boolean cleaned;
+
+    private Store store;
+    WebView web;
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        store = new Store(this);
+        if (!cleaned) {
+            cleaned = true;
+            COPIER.execute(store::clearIncoming);
+        }
+        web = new WebView(this);
+        web.setBackgroundColor(getColor(R.color.bg));
+        web.getSettings().setJavaScriptEnabled(true); // only ever loads our own files
+        web.getSettings().setTextZoom(Math.round(100 * getResources().getConfiguration().fontScale));
+        web.addJavascriptInterface(new Bridge(), "Native");
+        FrameLayout root = new FrameLayout(this);
+        root.addView(web);
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            Insets i = insets.getInsets(WindowInsets.Type.systemBars()
+                    | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            view.setPadding(i.left, i.top, i.right, i.bottom);
+            return WindowInsets.CONSUMED;
+        });
+        setContentView(root);
+        web.loadUrl("file:///android_asset/index.html");
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        js("window.onShown && onShown()");
+    }
+
+    @Override
+    protected void onDestroy() {
+        web.destroy();
+        web = null;
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        web.evaluateJavascript("onBack()", handled -> {
+            if (!"true".equals(handled)) moveTaskToBack(true);
+        });
+    }
+
+    private void js(String code) {
+        if (web != null) web.evaluateJavascript(code, null);
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        if (request != PICK || result != RESULT_OK || data == null) return;
+        List<Uri> uris = new ArrayList<>();
+        ClipData clip = data.getClipData();
+        if (clip != null) {
+            for (int i = 0; i < clip.getItemCount(); i++) uris.add(clip.getItemAt(i).getUri());
+        } else if (data.getData() != null) {
+            uris.add(data.getData());
+        }
+        js("window.onImporting && onImporting()");
+        COPIER.execute(() -> {
+            int failed = 0;
+            for (Uri uri : uris) {
+                try {
+                    store.importPdf(uri);
+                } catch (IOException e) {
+                    failed++;
+                }
+            }
+            String done = "window.onImported && onImported(" + failed + ")";
+            runOnUiThread(() -> js(done));
+        });
+    }
+
+    private final class Bridge {
+        @JavascriptInterface
+        public String load() {
+            return store.load();
+        }
+
+        @JavascriptInterface
+        public boolean save(String json) {
+            return store.save(json);
+        }
+
+        @JavascriptInterface
+        public void keepBroken() {
+            store.keepBroken();
+        }
+
+        @JavascriptInterface
+        public String listPdfs() {
+            return store.listPdfs();
+        }
+
+        @JavascriptInterface
+        public boolean deletePdf(String id) {
+            return store.deletePdf(id);
+        }
+
+        @JavascriptInterface
+        public void pickPdfs() {
+            runOnUiThread(() -> {
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("application/pdf")
+                            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK);
+                } catch (ActivityNotFoundException e) {
+                    js("toast('This phone has no file picker.')");
+                }
+            });
+        }
+
+        /** Returns a message for the user, or "" if the PDF opened. */
+        @JavascriptInterface
+        public String openPdf(String id) {
+            File file = store.pdf(id);
+            if (file == null) return "This PDF is missing.";
+            Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", file);
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                return "";
+            } catch (ActivityNotFoundException e) {
+                return "No PDF viewer found. Install one, such as Google Drive.";
+            }
+        }
+    }
+}

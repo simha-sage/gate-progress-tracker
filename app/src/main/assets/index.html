@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>GATE Tracker</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="main"></main>
+<nav id="nav">
+  <button data-tab="today">Today</button>
+  <button data-tab="syllabus">Syllabus</button>
+  <button data-tab="pdfs">PDFs</button>
+</nav>
+<div id="sheet" hidden><div id="shade"></div><section id="panel" role="dialog" aria-modal="true" tabindex="-1"></section></div>
+<div id="toast" role="status"></div>
+<script src="syllabus.js"></script>
+<script src="plan.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
