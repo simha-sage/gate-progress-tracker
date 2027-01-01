@@ -17,10 +17,10 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.UUID;
 
 /** Everything the app keeps: one progress file, and one folder per PDF (pdfs/id/name.pdf). */
@@ -91,7 +91,7 @@ final class Store {
                         sha.update(buffer, 0, n);
                     }
                 }
-                volume = Books.volume(HexFormat.of().formatHex(sha.digest()));
+                volume = Books.volume(String.format("%064x", new BigInteger(1, sha.digest())));
             }
             if (volume != null) {
                 if (!file.renameTo(books.file(volume))) throw new IOException("Cannot keep book");
